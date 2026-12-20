@@ -33,7 +33,7 @@ my-semantics は開発の役割（Requestor・Developer・承認者・ProjectMan
 - 自分の login: `<OWNER_LOGIN>`。`gh` のアクティブアカウントと違えば両方を書く
 - スコープ: `<SCOPE>` の既定（assignee が自分か、自分が起票した Issue と、これから起票するもの）と、候補の Issue（番号、題、author、assignee）
 - my-semantics: `<MY_SEMANTICS>`。対象が my-semantics 以外で `trackedFolders` になければ「`trackedFolders` に足す」と書く
-- 立てるスレ: `Requestor: <OWNER_LOGIN>@<REPO>`、`PM: <OWNER_LOGIN>@<REPO>`、`起票: <題>`。それぞれ新規か再利用か
+- 立てるスレ: `Requestor: <SET>`、`PM: <SET>`、`起票: <題>`。それぞれ新規か再利用か
 - モデルと権限モード: 呼び出したスレのものを継ぐ
 - PM の定期検査: なし。求められていれば「30 分ごと」と書く
 
@@ -50,13 +50,13 @@ my-semantics は開発の役割（Requestor・Developer・承認者・ProjectMan
 
 ### 1. 対象と自分の login を決める
 
-- 対象プロジェクトは、引数がなければ今のプロジェクトです。引数があれば `t3_project_list` で探し、なければ `t3_project_create` で登録します。`<REPO>` は owner/name にします。
+- 対象プロジェクトは、引数がなければ今のプロジェクトです。引数があれば `t3_project_list` で探し、なければ `t3_project_create` で登録します。`<REPO>` は owner/name にします。`<SET>` は組の名前で、`<REPO>` の持ち主が `<OWNER_LOGIN>` と同じなら `<REPO>`、違えば `<OWNER_LOGIN>@<REPO>` にします。
 - `<OWNER_LOGIN>` は `gh api user --jq .login` です。対象リポジトリの開いた Issue の主な author（`gh issue list --json author`）がそれと違えば、どちらを自分にするかを問う条件に加えます。別の login が author の既存 Issue を後からスコープに入れるには、その Issue に自分を assignee として付けます。
 - 候補は、開いた Issue のうち、assignee に `<OWNER_LOGIN>` がいるか、assignee がなく author が `<OWNER_LOGIN>` のものです（`gh issue list --state open --json number,author,assignees,title,createdAt`）。「構成の承認」で並べます。限定しないときは「すべての開いた Issue」、一部だけのときは親 Issue の番号か Issue 番号の並びを `<SCOPE>` に入れます。`<SCOPE>` の既定は「assignee が自分か、自分が起票した Issue と、これから起票するもの」です。
 
 ### 2. すでに立っていないか確かめる
 
-`t3_thread_list` に `projectId` を渡し、`titleContains: "Requestor: <OWNER_LOGIN>@<REPO>"` と `"PM: <OWNER_LOGIN>@<REPO>"` で探します。`projectId` で絞らないと別のリポジトリの組に当たるためです。あれば立て直さず、その `link` を使います。
+`t3_thread_list` に `projectId` を渡し、`titleContains: "Requestor: <SET>"` と `"PM: <SET>"` で探します。`projectId` で絞らないと別のリポジトリの組に当たるためです。あれば立て直さず、その `link` を使います。
 
 ### 3. my-semantics を読めるようにする
 
@@ -69,11 +69,11 @@ my-semantics は開発の役割（Requestor・Developer・承認者・ProjectMan
 
 ### 5. Requestor スレを立てる
 
-`t3_thread_launch` で立ち上げます。対象が今のプロジェクトと違えば `projectId` を渡します。`title` は `Requestor: <OWNER_LOGIN>@<REPO>`、`generateTitle` は `false` です。`message` は「共通」と「Requestor スレ」を連結し、`<PM_LINK>` は「あとで送る」として渡します。返った `threadId` と `link` を取ります。
+`t3_thread_launch` で立ち上げます。対象が今のプロジェクトと違えば `projectId` を渡します。`title` は `Requestor: <SET>`、`generateTitle` は `false` です。`message` は「共通」と「Requestor スレ」を連結し、`<PM_LINK>` は「あとで送る」として渡します。返った `threadId` と `link` を取ります。
 
 ### 6. PM スレを立てる
 
-同じく `title` は `PM: <OWNER_LOGIN>@<REPO>` です。「共通」と「PM スレ」に `<REQUESTOR_LINK>` を埋めて渡します。PM の定期検査を求められたときだけ、末尾に「`schedule_task`（interval、`bindToCurrentThread: true`）で自分を 30 分ごとに起こす」を足します。
+同じく `title` は `PM: <SET>` です。「共通」と「PM スレ」に `<REQUESTOR_LINK>` を埋めて渡します。PM の定期検査を求められたときだけ、末尾に「`schedule_task`（interval、`bindToCurrentThread: true`）で自分を 30 分ごとに起こす」を足します。
 
 ### 7. Requestor スレに PM スレの link を送る
 
@@ -107,7 +107,7 @@ my-semantics は開発の役割（Requestor・Developer・承認者・ProjectMan
 - この組が扱うのは <SCOPE> に限る。スコープの外には触らず、気になるものは人に報告する。
 - 自分の Issue: assignee に自分がいるか、assignee がなく自分が author。親 Issue が自分なら sub-issue も自分。自分が起票していても他人に assign した Issue は譲渡済みで、自分の Issue ではない。
 - スコープ内の Issue は構造を変えてよい。スコープの外の Issue には提案だけする。
-- 提案は持ち主の Requestor スレ（題 `Requestor: <持ち主の login>@<REPO>`。`t3_thread_list` にこのプロジェクトの `projectId` を渡して探す）に `t3_thread_send` で
+- 提案は持ち主の Requestor スレ（題 `Requestor: <REPO>`。持ち主が `<REPO>` の持ち主と違う login なら `Requestor: <持ち主の login>@<REPO>`。`t3_thread_list` にこのプロジェクトの `projectId` を渡して探す）に `t3_thread_send` で
   「提案・対象・理由」を送る。見つからなければ Issue にコメントで持ち主を mention し、このスレで人に報告する。
   assignee が自分に付け替わるまで触らない。
 
